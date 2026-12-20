@@ -136,6 +136,42 @@
   document.getElementById('to-map-from-game-btn').onclick = () => { running = false; showScreen('map'); };
   document.getElementById('result-map-btn').onclick = () => { running = false; showScreen('map'); };
 
+  let audioCtx = null;
+  function playSound(type) {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      const now = audioCtx.currentTime;
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      if (type === 'shoot') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(220, now);
+        osc.frequency.exponentialRampToValueAtTime(70, now + 0.14);
+        gain.gain.setValueAtTime(0.25, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.14);
+        osc.start(now); osc.stop(now + 0.15);
+      } else if (type === 'boom') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(110, now);
+        osc.frequency.exponentialRampToValueAtTime(24, now + 0.35);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.35);
+        osc.start(now); osc.stop(now + 0.36);
+      } else if (type === 'win') {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(150, now);
+        osc.frequency.exponentialRampToValueAtTime(55, now + 0.5);
+        gain.gain.setValueAtTime(0.5, now);
+        gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+        osc.start(now); osc.stop(now + 0.52);
+      }
+    } catch (e) {}
+  }
+
   const TOTAL_STAGES = 20;
   let currentStage = 1;
   let gpCooldown = 0;
@@ -155,11 +191,10 @@
     mapTrack.appendChild(node);
   }
 
-  // 火薬樽をマイルドに調整
   const WEAPONS = {
-    firecracker: { color: '#ff3b30', r: 9,  power: 1.25, blastR: 60,  dmg: 80,  g: 0.28 },
-    bomb:        { color: '#333333', r: 13, power: 1.00, blastR: 95,  dmg: 120, g: 0.35 },
-    gunpowder:   { color: '#b5651d', r: 17, power: 0.85, blastR: 110, dmg: 145, g: 0.44 }
+    firecracker: { color: '#ff3b30', r: 9,  power: 1.25, blastR: 46,  dmg: 75,  g: 0.28 },
+    bomb:        { color: '#333333', r: 13, power: 1.00, blastR: 82,  dmg: 120, g: 0.35 },
+    gunpowder:   { color: '#b5651d', r: 17, power: 0.85, blastR: 105, dmg: 155, g: 0.44 }
   };
   let selectedWeapon = 'firecracker';
 
@@ -198,39 +233,120 @@
   const ctx = canvas.getContext('2d', { alpha: false });
   const GROUND_Y = 385, SLING_X = 125, SLING_Y = 300;
 
-  let blocks = [], sparks = [], proj = null;
+  let blocks = [], sparks = [], proj = null, nobunaga = null;
   let dragging = false, dragPos = { x: SLING_X, y: SLING_Y };
   let ammo = 5, initCount = 0, running = false, stageClearedFlag = false;
+  let shakeTime = 0, shakePower = 0;
 
+  function addBlock(x, y, w, h, type, stage) {
+    const baseHp = type === 'stone' ? 140 : type === 'tnt' ? 28 : type === 'roof' ? 85 : 65;
+    const hp = Math.round(baseHp * (1 + stage * 0.08));
+    blocks.push({ x, y, w, h, vy: 0, hp, type });
+  }
   function buildHonnoji(stage) {
     blocks = [];
-    const cols = Math.min(3 + Math.floor(stage * 0.45), 9);
-    const floors = Math.min(2 + Math.floor(stage * 0.4), 7);
-    const bw = Math.max(24, 38 - stage);
-    const bh = Math.max(20, 32 - Math.floor(stage * 0.5));
-    const startX = 440;
+    const baseX = 430;
+    const pattern = (stage - 1) % 5;
 
-    for (let f = 0; f < floors; f++) {
-      const rowCols = Math.max(2, cols - Math.floor(f / 3));
-      const offsetX = ((cols - rowCols) * bw) / 2;
-      for (let c = 0; c < rowCols; c++) {
-        let type = 'wood';
-        if (stage >= 3 && f === 0 && (c === 0 || c === rowCols - 1)) type = 'stone';
-        if (stage >= 6 && (f + c) % 4 === 0) type = 'stone';
-        if (stage >= 4 && (f * 3 + c) % 7 === 2) type = 'tnt';
+    if (pattern === 0) {
+      const bays = Math.min(2 + Math.floor(stage / 5), 5);
+      const stories = Math.min(2 + Math.floor(stage / 6), 4);
+      const span = 54;
+      addBlock(baseX - 38, GROUND_Y - 52, 14, 52, 'stone', stage);
+      addBlock(baseX - 46, GROUND_Y - 66, 30, 14, 'roof', stage);
 
-        const hp = type === 'stone' ? 130 + stage * 5 : type === 'tnt' ? 25 : 60 + stage * 3;
-        blocks.push({
-          x: startX + offsetX + c * bw,
-          y: GROUND_Y - (f + 1) * bh,
-          w: bw - 2, h: bh - 2, vy: 0, hp, type
-        });
+      for (let s = 0; s < stories; s++) {
+        const yBot = GROUND_Y - s * 66;
+        for (let b = 0; b <= bays; b++) {
+          const isEdge = (b === 0 || b === bays);
+          addBlock(baseX + b * span, yBot - 52, 14, 52, isEdge && stage >= 3 ? 'stone' : 'wood', stage);
+          if (b < bays && s < stories - 1 && (b + s + stage) % 2 === 0) {
+            addBlock(baseX + b * span + 18, yBot - 32, 32, 32, (b + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
+          }
+        }
+        for (let b = 0; b < bays; b++) {
+          addBlock(baseX + b * span - 2, yBot - 66, span + 18, 14, s === stories - 1 ? 'roof' : 'wood', stage);
+        }
       }
+      nobunaga = { x: baseX + Math.floor(bays / 2) * span + 16, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+    } else if (pattern === 1) {
+      const tiers = Math.min(3 + Math.floor(stage / 4), 7);
+      const unit = 34;
+      const totalW = tiers * unit;
+      for (let t = 0; t < tiers; t++) {
+        const count = tiers - t;
+        const rowX = baseX + (t * unit) / 2;
+        const y = GROUND_Y - (t + 1) * unit;
+        for (let c = 0; c < count; c++) {
+          if (t === 0 && c === Math.floor(count / 2)) continue;
+          const isWide = (c % 2 === 0 && c + 1 < count && t > 0);
+          if (isWide) {
+            addBlock(rowX + c * unit, y, unit * 2 - 2, unit - 2, (t + stage) % 3 === 0 ? 'stone' : 'wood', stage);
+            c++;
+          } else {
+            const tp = (t === 0 && (c === 0 || c === count - 1)) ? 'stone' : ((c + t + stage) % 5 === 0 ? 'tnt' : 'wood');
+            addBlock(rowX + c * unit, y, unit - 2, unit - 2, tp, stage);
+          }
+        }
+      }
+      addBlock(baseX + totalW / 2 - 24, GROUND_Y - tiers * unit - 16, 48, 16, 'roof', stage);
+      nobunaga = { x: baseX + Math.floor(tiers / 2) * unit + 5, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+    } else if (pattern === 2) {
+      const h1 = Math.min(2 + Math.floor(stage / 5), 4);
+      const h2 = Math.min(3 + Math.floor(stage / 5), 5);
+      for (let s = 0; s < h1; s++) {
+        const y = GROUND_Y - s * 56;
+        addBlock(baseX, y - 42, 16, 42, 'stone', stage);
+        addBlock(baseX + 54, y - 42, 16, 42, 'wood', stage);
+        addBlock(baseX + 20, y - 30, 30, 30, s === 0 ? 'tnt' : 'wood', stage);
+        addBlock(baseX - 4, y - 56, 78, 14, s === h1 - 1 ? 'roof' : 'wood', stage);
+      }
+      const x2 = baseX + 115;
+      for (let s = 0; s < h2; s++) {
+        const y = GROUND_Y - s * 56;
+        addBlock(x2, y - 42, 18, 42, stage >= 8 ? 'stone' : 'wood', stage);
+        addBlock(x2 + 68, y - 42, 18, 42, 'stone', stage);
+        if (s > 0) addBlock(x2 + 24, y - 34, 36, 34, (s + stage) % 2 === 0 ? 'wood' : 'tnt', stage);
+        addBlock(x2 - 6, y - 56, 98, 14, s === h2 - 1 ? 'roof' : 'wood', stage);
+      }
+      nobunaga = { x: x2 + 32, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+    } else if (pattern === 3) {
+      const cols = Math.min(4 + Math.floor(stage / 5), 7);
+      const gap = 46;
+      for (let c = 0; c < cols; c++) {
+        const x = baseX + c * gap;
+        addBlock(x, GROUND_Y - 64, 14, 64, c % 2 === 0 ? 'stone' : 'wood', stage);
+        if (c < cols - 1 && c !== Math.floor(cols / 2)) {
+          addBlock(x + 16, GROUND_Y - 28, 28, 28, (c + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
+        }
+      }
+      const totalW = (cols - 1) * gap + 14;
+      addBlock(baseX - 6, GROUND_Y - 80, totalW + 12, 16, 'wood', stage);
+      const topCols = cols - 1;
+      for (let c = 0; c < topCols; c++) {
+        const x = baseX + 20 + c * gap;
+        addBlock(x, GROUND_Y - 128, 14, 48, 'wood', stage);
+        if (c < topCols - 1) addBlock(x + 16, GROUND_Y - 110, 28, 30, 'wood', stage);
+      }
+      addBlock(baseX + 10, GROUND_Y - 144, (topCols - 1) * gap + 34, 16, 'roof', stage);
+      nobunaga = { x: baseX + Math.floor(cols / 2) * gap + 16, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+    } else {
+      const wCount = Math.min(4 + Math.floor(stage / 4), 8);
+      const bw = 34;
+      for (let i = 0; i < wCount; i++) {
+        addBlock(baseX + i * bw, GROUND_Y - 32, bw - 2, 32, 'stone', stage);
+      }
+      const upperX = baseX + 16;
+      const uCols = Math.max(3, wCount - 1);
+      for (let i = 0; i < uCols; i++) {
+        addBlock(upperX + i * bw, GROUND_Y - 88, 14, 56, 'wood', stage);
+        if (i < uCols - 1 && i !== 1) {
+          addBlock(upperX + i * bw + 15, GROUND_Y - 64, 18, 32, (i + stage) % 2 === 0 ? 'tnt' : 'wood', stage);
+        }
+      }
+      addBlock(upperX - 6, GROUND_Y - 104, (uCols - 1) * bw + 26, 16, 'roof', stage);
+      nobunaga = { x: upperX + bw + 14, y: GROUND_Y - 62, w: 22, h: 30, vy: 0, alive: true };
     }
-    blocks.push({
-      x: startX - 8, y: GROUND_Y - floors * bh - 18,
-      w: cols * bw + 16, h: 16, vy: 0, hp: 75 + stage * 4, type: 'roof'
-    });
     initCount = blocks.length;
   }
 
@@ -240,7 +356,7 @@
     showScreen('game');
     document.getElementById('result-overlay').classList.remove('active');
     ammo = 4 + Math.floor(stage / 3);
-    proj = null; sparks = []; dragging = false;
+    proj = null; sparks = []; dragging = false; shakeTime = 0;
     buildHonnoji(stage);
     updateGpUI();
     updateHUD();
@@ -292,17 +408,11 @@
     const vy = (SLING_Y - dragPos.y) * 0.21 * w.power;
     if (Math.hypot(vx, vy) > 2) {
       proj = {
-        x: SLING_X,
-        y: SLING_Y,
-        vx: vx,
-        vy: vy,
-        color: w.color,
-        r: w.r,
-        blastR: w.blastR,
-        dmg: w.dmg,
-        g: w.g
+        x: SLING_X, y: SLING_Y, vx, vy,
+        color: w.color, r: w.r, blastR: w.blastR, dmg: w.dmg, g: w.g
       };
       ammo--;
+      playSound('shoot');
       if (usedKey === 'gunpowder') {
         gpCooldown = 5;
         updateGpUI();
@@ -315,16 +425,29 @@
   canvas.addEventListener('pointercancel', releaseShot);
 
   function explode(x, y, blastR, dmg) {
-    for (let i = 0; i < 8; i++) {
-      const ang = (Math.PI * 2 * i) / 8;
-      sparks.push({ x, y, vx: Math.cos(ang) * 4, vy: Math.sin(ang) * 4 - 1, life: 16 });
+    playSound('boom');
+    shakeTime = 14;
+    shakePower = Math.min(14, Math.round(blastR / 8));
+
+    for (let i = 0; i < 10; i++) {
+      const ang = (Math.PI * 2 * i) / 10;
+      sparks.push({ x, y, vx: Math.cos(ang) * 4.5, vy: Math.sin(ang) * 4.5 - 1.5, life: 18 });
     }
+
+    if (nobunaga && nobunaga.alive) {
+      const nx = nobunaga.x + nobunaga.w * 0.5;
+      const ny = nobunaga.y + nobunaga.h * 0.5;
+      if (Math.hypot(nx - x, ny - y) < blastR + 12) {
+        nobunaga.alive = false;
+      }
+    }
+
     const chains = [];
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
       const cx = b.x + b.w * 0.5, cy = b.y + b.h * 0.5;
       const dist = Math.hypot(cx - x, cy - y);
-      const maxR = blastR + b.w * 0.5;
+      const maxR = blastR + Math.min(b.w, b.h) * 0.4;
       if (dist < maxR) {
         b.hp -= dmg * Math.max(0.35, 1 - dist / maxR);
         if (b.hp <= 0 && b.type === 'tnt' && !b.boom) {
@@ -334,29 +457,32 @@
       }
     }
     blocks = blocks.filter(b => b.hp > 0);
-    for (let i = 0; i < chains.length; i++) explode(chains[i].x, chains[i].y, 100, 130);
+    for (let i = 0; i < chains.length; i++) explode(chains[i].x, chains[i].y, 85, 125);
     checkState();
   }
 
   function checkState() {
     const pct = updateHUD();
     const overlay = document.getElementById('result-overlay');
-    if (pct >= 80) {
+    const nobunagaDefeated = nobunaga && !nobunaga.alive;
+
+    if (pct >= 80 || nobunagaDefeated) {
       if (!stageClearedFlag) {
         stageClearedFlag = true;
+        playSound('win');
         if (gpCooldown > 0) {
           gpCooldown--;
           updateGpUI();
         }
       }
       document.getElementById(`node-${currentStage}`).classList.add('cleared');
-      document.getElementById('result-title').textContent = '本能寺 炎上！';
-      document.getElementById('result-desc').textContent = `破壊率 ${pct}% 達成！`;
+      document.getElementById('result-title').textContent = nobunagaDefeated ? '織田信長 撃破！' : '本能寺 炎上！';
+      document.getElementById('result-desc').textContent = nobunagaDefeated ? `信長を討ち取った！（破壊率 ${pct}%）` : `破壊率 ${pct}% 達成！`;
       document.getElementById('next-stage-btn').style.display = 'inline-block';
       overlay.classList.add('active');
     } else if (ammo <= 0 && !proj) {
       document.getElementById('result-title').textContent = '火薬切れ…';
-      document.getElementById('result-desc').textContent = `破壊率 ${pct}%（80%以上で制圧）`;
+      document.getElementById('result-desc').textContent = `破壊率 ${pct}%（80%以上か信長撃破で制圧）`;
       document.getElementById('next-stage-btn').style.display = 'none';
       overlay.classList.add('active');
     }
@@ -365,10 +491,18 @@
   function loop() {
     if (!running) return;
 
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakePower;
+      const sy = (Math.random() - 0.5) * shakePower;
+      ctx.translate(sx, sy);
+      shakeTime--;
+    }
+
     ctx.fillStyle = '#1b0d12';
-    ctx.fillRect(0, 0, 800, GROUND_Y);
+    ctx.fillRect(-20, -20, 840, GROUND_Y + 20);
     ctx.fillStyle = '#241811';
-    ctx.fillRect(0, GROUND_Y, 800, 450 - GROUND_Y);
+    ctx.fillRect(-20, GROUND_Y, 840, 470 - GROUND_Y);
 
     ctx.fillStyle = '#8c5828';
     ctx.fillRect(SLING_X - 4, SLING_Y, 8, GROUND_Y - SLING_Y);
@@ -417,6 +551,38 @@
 
       ctx.fillStyle = b.type === 'wood' ? '#9e622b' : b.type === 'stone' ? '#6e7378' : b.type === 'tnt' ? '#d92b2b' : '#263238';
       ctx.fillRect(b.x, b.y, b.w, b.h);
+      ctx.strokeStyle = '#140c07';
+      ctx.lineWidth = 1;
+      ctx.strokeRect(b.x, b.y, b.w, b.h);
+    }
+
+    // 織田信長キャラの描画と落下判定
+    if (nobunaga && nobunaga.alive) {
+      let nSup = nobunaga.y + nobunaga.h >= GROUND_Y - 1;
+      if (!nSup) {
+        for (let j = 0; j < len; j++) {
+          const o = blocks[j];
+          if (nobunaga.x < o.x + o.w && nobunaga.x + nobunaga.w > o.x && Math.abs((nobunaga.y + nobunaga.h) - o.y) < 6) {
+            nSup = true; break;
+          }
+        }
+      }
+      if (!nSup) {
+        nobunaga.vy += 0.4;
+        nobunaga.y += nobunaga.vy;
+        if (nobunaga.y + nobunaga.h > GROUND_Y) { nobunaga.y = GROUND_Y - nobunaga.h; nobunaga.vy = 0; }
+      } else { nobunaga.vy = 0; }
+
+      // 着物（紫）・顔・ちょんまげ
+      ctx.fillStyle = '#6a1b9a';
+      ctx.fillRect(nobunaga.x + 2, nobunaga.y + 12, 18, 18);
+      ctx.fillStyle = '#ffccbc';
+      ctx.fillRect(nobunaga.x + 5, nobunaga.y + 3, 12, 10);
+      ctx.fillStyle = '#111';
+      ctx.fillRect(nobunaga.x + 8, nobunaga.y, 6, 4);
+      ctx.fillStyle = '#ffeb3b';
+      ctx.font = 'bold 10px sans-serif';
+      ctx.fillText('信長', nobunaga.x + 1, nobunaga.y - 3);
     }
 
     if (proj) {
@@ -430,6 +596,12 @@
       ctx.fill();
 
       let hit = proj.y + proj.r >= GROUND_Y;
+      if (!hit && nobunaga && nobunaga.alive) {
+        if (proj.x + proj.r > nobunaga.x && proj.x - proj.r < nobunaga.x + nobunaga.w &&
+            proj.y + proj.r > nobunaga.y && proj.y - proj.r < nobunaga.y + nobunaga.h) {
+          hit = true;
+        }
+      }
       if (!hit) {
         for (let i = 0; i < len; i++) {
           const b = blocks[i];
@@ -454,6 +626,7 @@
       if (s.life <= 0) sparks.splice(i, 1);
     }
 
+    ctx.restore();
     requestAnimationFrame(loop);
   }
 </script>
