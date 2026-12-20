@@ -26,14 +26,31 @@
     #intro-logo { font-size: 48px; letter-spacing: 0.25em; animation: fade 2.5s forwards; }
     @keyframes fade { 0%{opacity:0} 30%{opacity:1} 75%{opacity:1} 100%{opacity:0} }
 
-    #home-screen { background: #260a04; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; }
-    .title-sub { color: #ffae42; font-size: clamp(14px, 2.2vw, 18px); letter-spacing: 0.2em; margin-bottom: 8px; }
-    .title-main { font-size: clamp(34px, 6.5vw, 56px); margin: 0 0 36px; letter-spacing: 0.1em; }
+    #home-screen { background: #260a04; font-family: "Hiragino Mincho ProN", "Yu Mincho", serif; padding: 12px; }
+    .title-sub { color: #ffae42; font-size: clamp(13px, 2vw, 17px); letter-spacing: 0.2em; margin-bottom: 6px; }
+    .title-main { font-size: clamp(32px, 6vw, 52px); margin: 0 0 20px; letter-spacing: 0.1em; }
+    .home-menu { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; margin-bottom: 14px; }
     .btn {
-      padding: 12px 30px; font-size: clamp(18px, 2.4vw, 22px); font-weight: bold; color: #fff;
+      padding: 10px 24px; font-size: clamp(16px, 2.2vw, 20px); font-weight: bold; color: #fff;
       background: #9e1f0d; border: 2px solid #ffae42; border-radius: 6px; cursor: pointer; font-family: inherit;
     }
     .btn-small { padding: 5px 10px; font-size: 13px; }
+    .btn-chest { background: #b87a00; border-color: #fff176; animation: pulse 1s infinite alternate; }
+    @keyframes pulse { from { transform: scale(1); } to { transform: scale(1.06); } }
+
+    .home-stats { font-size: 13px; color: #ffd280; background: rgba(0,0,0,0.4); padding: 6px 14px; border-radius: 20px; }
+
+    #quest-modal {
+      position: absolute; inset: 16px; background: #241712; border: 2px solid #ffae42;
+      border-radius: 8px; display: none; flex-direction: column; padding: 14px; z-index: 80;
+    }
+    #quest-modal.active { display: flex; }
+    #quest-list { flex: 1; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 10px 0; }
+    .quest-item {
+      background: #36241c; padding: 8px 12px; border-radius: 6px;
+      display: flex; justify-content: space-between; align-items: center; font-size: 13px;
+    }
+    .quest-item.done { border-left: 4px solid #8cff8e; }
 
     #map-screen { background: #2b2118; justify-content: flex-start; padding: 10px; }
     .map-header { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
@@ -43,13 +60,13 @@
     }
     #map-track { position: relative; height: 100%; }
     .stage-node {
-      position: absolute; width: 54px; height: 54px; border-radius: 50%;
+      position: absolute; width: 52px; height: 52px; border-radius: 50%;
       background: #5c190c; border: 2px solid #ffae42; color: #fff;
       display: flex; flex-direction: column; justify-content: center; align-items: center;
       cursor: pointer; transform: translate(-50%, -50%);
     }
     .stage-node.cleared { background: #265928; border-color: #8cff8e; }
-    .stage-num { font-size: 15px; font-weight: bold; }
+    .stage-num { font-size: 14px; font-weight: bold; }
     .stage-scale { font-size: 9px; color: #ffd280; }
 
     #game-screen { display: none; }
@@ -61,16 +78,19 @@
       display: flex; justify-content: space-between; align-items: center; z-index: 20;
     }
     .hud-box { background: rgba(0,0,0,0.7); padding: 5px 10px; border: 1px solid #8c6239; border-radius: 4px; font-size: 13px; }
-    #weapon-bar { position: absolute; bottom: 8px; left: 10px; display: flex; gap: 6px; z-index: 30; }
+    #weapon-bar {
+      position: absolute; bottom: 8px; left: 10px; right: 10px;
+      display: flex; gap: 5px; overflow-x: auto; z-index: 30;
+    }
     .weapon-btn {
-      padding: 5px 8px; background: #1e1612; border: 2px solid #666;
-      color: #ccc; border-radius: 4px; cursor: pointer; font-size: 12px; text-align: left;
+      padding: 4px 7px; background: #1e1612; border: 2px solid #666; white-space: nowrap;
+      color: #ccc; border-radius: 4px; cursor: pointer; font-size: 11px; text-align: left;
     }
     .weapon-btn.selected { border-color: #ffae42; background: #591c0b; color: #fff; }
     .weapon-btn.locked { opacity: 0.45; cursor: not-allowed; border-color: #444; }
     #result-overlay {
-      position: absolute; inset: 0; background: rgba(0,0,0,0.8);
-      display: none; flex-direction: column; justify-content: center; align-items: center; gap: 14px; z-index: 50;
+      position: absolute; inset: 0; background: rgba(0,0,0,0.82);
+      display: none; flex-direction: column; justify-content: center; align-items: center; gap: 12px; z-index: 50;
     }
     #result-overlay.active { display: flex; }
   </style>
@@ -82,12 +102,28 @@
   <div id="home-screen" class="screen">
     <div class="title-sub">天正十年 六月二日 ―― 敵は本能寺にあり</div>
     <h1 class="title-main">本能寺ぶっ飛ばし録</h1>
-    <button class="btn" id="to-map-btn">合戦マップを開く</button>
+    <div class="home-menu">
+      <button class="btn" id="to-map-btn">合戦マップ (全50幕)</button>
+      <button class="btn" id="open-quest-btn">クエスト</button>
+      <button class="btn btn-chest" id="open-chest-btn" style="display:none;">🎁 宝箱を開ける (<span id="chest-count">0</span>)</button>
+    </div>
+    <div class="home-stats">
+      制圧: <span id="home-cleared">0</span>/50幕 ｜ 累計破壊: <span id="home-broken">0</span>個（次の宝箱まであと<span id="next-chest-left">10</span>個）
+    </div>
+    <div id="chest-msg" style="margin-top:10px; color:#8cff8e; font-size:14px; min-height:20px;"></div>
+
+    <div id="quest-modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="font-size:18px; color:#ffae42;">戦功クエスト一覧</strong>
+        <button class="btn btn-small" id="close-quest-btn">閉じる</button>
+      </div>
+      <div id="quest-list"></div>
+    </div>
   </div>
 
   <div id="map-screen" class="screen">
     <div class="map-header">
-      <strong style="font-size:15px; color:#ffae42;">進軍マップ（全20幕・横スクロール）</strong>
+      <strong style="font-size:15px; color:#ffae42;">進軍マップ（全50幕・横スクロール）</strong>
       <button class="btn btn-small" id="back-home-btn">ホームへ</button>
     </div>
     <div id="map-scroll"><div id="map-track"></div></div>
@@ -102,11 +138,7 @@
         <button class="btn btn-small" id="to-map-from-game-btn">マップ</button>
       </div>
     </div>
-    <div id="weapon-bar">
-      <button type="button" class="weapon-btn selected" data-weapon="firecracker">🧨 爆竹<br><small>高速・小</small></button>
-      <button type="button" class="weapon-btn" data-weapon="bomb">💣 爆弾<br><small>標準・中</small></button>
-      <button type="button" class="weapon-btn" id="gunpowder-btn" data-weapon="gunpowder">🛢️ 火薬樽<br><small id="gp-status">使用可能</small></button>
-    </div>
+    <div id="weapon-bar"></div>
     <div id="result-overlay">
       <h2 id="result-title" style="font-size:32px; margin:0; color:#ffae42;">本能寺 炎上！</h2>
       <p id="result-desc" style="font-size:15px; margin:0;"></p>
@@ -118,6 +150,64 @@
   </div>
 </div>
 <script>
+  const STORAGE_KEY = 'honnoji_bomber_save_v1';
+  const TOTAL_STAGES = 50;
+
+  const WEAPONS = {
+    firecracker: { name: '🧨 爆竹',     sub: '高速・小',     color: '#ff3b30', r: 9,  power: 1.25, blastR: 46,  dmg: 75,  g: 0.28, cd: 0, unlocked: true },
+    bomb:        { name: '💣 爆弾',     sub: '標準・中',     color: '#333333', r: 13, power: 1.00, blastR: 82,  dmg: 120, g: 0.35, cd: 0, unlocked: true },
+    gunpowder:   { name: '🛢️ 火薬樽',   sub: '5幕に1回',    color: '#b5651d', r: 17, power: 0.85, blastR: 105, dmg: 155, g: 0.44, cd: 5, unlocked: true },
+    rocket:      { name: '🚀 狼煙弾',   sub: '超速・貫通',   color: '#ff7043', r: 10, power: 1.55, blastR: 68,  dmg: 115, g: 0.16, cd: 0, unlocked: false },
+    horoku:      { name: '🔥 焙烙火矢', sub: '広範囲・炎上', color: '#ff9800', r: 14, power: 1.12, blastR: 125, dmg: 165, g: 0.32, cd: 2, unlocked: false },
+    raijin:      { name: '⚡ 雷神太鼓', sub: '破格の威力',   color: '#fff176', r: 18, power: 1.20, blastR: 155, dmg: 230, g: 0.38, cd: 4, unlocked: false }
+  };
+  const UNLOCKABLE_KEYS = ['rocket', 'horoku', 'raijin'];
+
+  const QUESTS = [
+    { id: 'break10',  title: '最初の狼煙',   desc: 'ブロックを10個壊す',       check: s => s.broken >= 10 },
+    { id: 'break50',  title: '寺社解体師',   desc: 'ブロックを50個壊す',       check: s => s.broken >= 50 },
+    { id: 'break150', title: '天下布武の炎', desc: 'ブロックを150個壊す',      check: s => s.broken >= 150 },
+    { id: 'kill1',    title: '信長包囲網',   desc: '織田信長を直接撃破する',   check: s => s.nobunagaKills >= 1 },
+    { id: 'kill5',    title: '本能寺の変',   desc: '織田信長を5回撃破する',    check: s => s.nobunagaKills >= 5 },
+    { id: 'clear5',   title: '進軍開始',     desc: '5幕以上クリアする',         check: s => s.cleared.length >= 5 },
+    { id: 'clear20',  title: '畿内制圧',     desc: '20幕以上クリアする',        check: s => s.cleared.length >= 20 },
+    { id: 'chest3',   title: '宝探し名人',   desc: '宝箱を3回開ける',          check: s => s.chestsOpened >= 3 }
+  ];
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          cleared: Array.isArray(parsed.cleared) ? parsed.cleared : [],
+          broken: Number(parsed.broken) || 0,
+          claimedChests: Number(parsed.claimedChests) || 0,
+          chestsOpened: Number(parsed.chestsOpened) || 0,
+          nobunagaKills: Number(parsed.nobunagaKills) || 0,
+          unlockedWeapons: Array.isArray(parsed.unlockedWeapons) ? parsed.unlockedWeapons : []
+        };
+      }
+    } catch (e) {}
+    return { cleared: [], broken: 0, claimedChests: 0, chestsOpened: 0, nobunagaKills: 0, unlockedWeapons: [] };
+  }
+
+  let saveData = loadSave();
+  function saveGame() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(saveData)); } catch (e) {}
+  }
+
+  function syncWeapons() {
+    UNLOCKABLE_KEYS.forEach(k => {
+      WEAPONS[k].unlocked = saveData.unlockedWeapons.includes(k);
+    });
+  }
+  syncWeapons();
+
+  let currentStage = 1;
+  let gpCooldown = 0;
+  let selectedWeapon = 'firecracker';
+
   const screens = {
     intro: document.getElementById('intro-screen'),
     home: document.getElementById('home-screen'),
@@ -127,6 +217,8 @@
   function showScreen(name) {
     Object.values(screens).forEach(s => s.classList.remove('active'));
     screens[name].classList.add('active');
+    if (name === 'home') refreshHomeUI();
+    if (name === 'map') refreshMapUI();
   }
 
   setTimeout(() => showScreen('home'), 2600);
@@ -135,6 +227,60 @@
   document.getElementById('back-home-btn').onclick = () => showScreen('home');
   document.getElementById('to-map-from-game-btn').onclick = () => { running = false; showScreen('map'); };
   document.getElementById('result-map-btn').onclick = () => { running = false; showScreen('map'); };
+
+  const questModal = document.getElementById('quest-modal');
+  document.getElementById('open-quest-btn').onclick = () => { renderQuests(); questModal.classList.add('active'); };
+  document.getElementById('close-quest-btn').onclick = () => questModal.classList.remove('active');
+
+  function renderQuests() {
+    const list = document.getElementById('quest-list');
+    list.innerHTML = '';
+    QUESTS.forEach(q => {
+      const done = q.check(saveData);
+      const div = document.createElement('div');
+      div.className = `quest-item ${done ? 'done' : ''}`;
+      div.innerHTML = `<div><strong>${q.title}</strong><br><small style="color:#ddd;">${q.desc}</small></div><span>${done ? '✅ 達成' : '未達成'}</span>`;
+      list.appendChild(div);
+    });
+  }
+
+  function refreshHomeUI() {
+    const earnedChests = Math.floor(saveData.broken / 10);
+    const availableChests = Math.max(0, earnedChests - saveData.chestsOpened);
+    const left = 10 - (saveData.broken % 10);
+
+    document.getElementById('home-cleared').textContent = saveData.cleared.length;
+    document.getElementById('home-broken').textContent = saveData.broken;
+    document.getElementById('next-chest-left').textContent = left === 10 ? 10 : left;
+
+    const chestBtn = document.getElementById('open-chest-btn');
+    if (availableChests > 0) {
+      chestBtn.style.display = 'inline-block';
+      document.getElementById('chest-count').textContent = availableChests;
+    } else {
+      chestBtn.style.display = 'none';
+    }
+  }
+
+  document.getElementById('open-chest-btn').onclick = () => {
+    const earnedChests = Math.floor(saveData.broken / 10);
+    if (earnedChests <= saveData.chestsOpened) return;
+    saveData.chestsOpened++;
+    const locked = UNLOCKABLE_KEYS.filter(k => !saveData.unlockedWeapons.includes(k));
+    const msgEl = document.getElementById('chest-msg');
+    if (locked.length > 0) {
+      const pick = locked[Math.floor(Math.random() * locked.length)];
+      saveData.unlockedWeapons.push(pick);
+      syncWeapons();
+      msgEl.textContent = `🎉 宝箱から「${WEAPONS[pick].name}」をゲット！`;
+    } else {
+      saveData.broken += 5;
+      msgEl.textContent = `🎁 全兵器解放済み！ボーナスで破壊カウント+5！`;
+    }
+    saveGame();
+    playSound('win');
+    refreshHomeUI();
+  };
 
   let audioCtx = null;
   function playSound(type) {
@@ -146,7 +292,6 @@
       const gain = audioCtx.createGain();
       osc.connect(gain);
       gain.connect(audioCtx.destination);
-
       if (type === 'shoot') {
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(220, now);
@@ -172,62 +317,49 @@
     } catch (e) {}
   }
 
-  const TOTAL_STAGES = 20;
-  let currentStage = 1;
-  let gpCooldown = 0;
-
   const mapTrack = document.getElementById('map-track');
-  mapTrack.style.width = `${TOTAL_STAGES * 100 + 100}px`;
-
+  mapTrack.style.width = `${TOTAL_STAGES * 96 + 100}px`;
   for (let i = 1; i <= TOTAL_STAGES; i++) {
     const node = document.createElement('div');
     node.className = 'stage-node';
     node.id = `node-${i}`;
-    node.style.left = `${65 + (i - 1) * 100}px`;
-    node.style.top = `${155 + Math.sin(i * 0.9) * 65}px`;
-    const scaleText = i < 5 ? '小寺' : i < 10 ? '本堂' : i < 15 ? '大伽藍' : '要塞天守';
+    node.style.left = `${60 + (i - 1) * 96}px`;
+    node.style.top = `${155 + Math.sin(i * 0.85) * 62}px`;
+    const scaleText = i <= 10 ? '小寺' : i <= 25 ? '本堂' : i <= 40 ? '大伽藍' : '魔城天守';
     node.innerHTML = `<span class="stage-num">${i}</span><span class="stage-scale">${scaleText}</span>`;
     node.onclick = () => startStage(i);
     mapTrack.appendChild(node);
   }
-
-  const WEAPONS = {
-    firecracker: { color: '#ff3b30', r: 9,  power: 1.25, blastR: 46,  dmg: 75,  g: 0.28 },
-    bomb:        { color: '#333333', r: 13, power: 1.00, blastR: 82,  dmg: 120, g: 0.35 },
-    gunpowder:   { color: '#b5651d', r: 17, power: 0.85, blastR: 105, dmg: 155, g: 0.44 }
-  };
-  let selectedWeapon = 'firecracker';
-
-  function selectWeapon(key) {
-    if (key === 'gunpowder' && gpCooldown > 0) return;
-    selectedWeapon = key;
-    document.querySelectorAll('.weapon-btn').forEach(b => {
-      b.classList.toggle('selected', b.dataset.weapon === key);
-    });
-  }
-
-  function updateGpUI() {
-    const btn = document.getElementById('gunpowder-btn');
-    const st = document.getElementById('gp-status');
-    if (gpCooldown > 0) {
-      btn.classList.add('locked');
-      st.textContent = `あと${gpCooldown}幕`;
-      selectedWeapon = 'firecracker';
-      document.querySelectorAll('.weapon-btn').forEach(b => {
-        b.classList.toggle('selected', b.dataset.weapon === 'firecracker');
-      });
-    } else {
-      btn.classList.remove('locked');
-      st.textContent = '使用可能';
+  function refreshMapUI() {
+    for (let i = 1; i <= TOTAL_STAGES; i++) {
+      const el = document.getElementById(`node-${i}`);
+      if (el) el.classList.toggle('cleared', saveData.cleared.includes(i));
     }
   }
-
-  document.querySelectorAll('.weapon-btn').forEach(btn => {
-    btn.addEventListener('pointerdown', (e) => {
-      e.stopPropagation();
-      selectWeapon(btn.dataset.weapon);
+  function renderWeaponBar() {
+    const bar = document.getElementById('weapon-bar');
+    bar.innerHTML = '';
+    Object.keys(WEAPONS).forEach(key => {
+      const w = WEAPONS[key];
+      if (!w.unlocked) return;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'weapon-btn';
+      btn.dataset.weapon = key;
+      const isGpLocked = (key === 'gunpowder' && gpCooldown > 0);
+      if (isGpLocked) btn.classList.add('locked');
+      if (selectedWeapon === key) btn.classList.add('selected');
+      const subText = isGpLocked ? `あと${gpCooldown}幕` : w.sub;
+      btn.innerHTML = `${w.name}<br><small>${subText}</small>`;
+      btn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+        if (key === 'gunpowder' && gpCooldown > 0) return;
+        selectedWeapon = key;
+        renderWeaponBar();
+      });
+      bar.appendChild(btn);
     });
-  });
+  }
 
   const canvas = document.getElementById('gameCanvas');
   const ctx = canvas.getContext('2d', { alpha: false });
@@ -239,126 +371,156 @@
   let shakeTime = 0, shakePower = 0;
 
   function addBlock(x, y, w, h, type, stage) {
-    const baseHp = type === 'stone' ? 140 : type === 'tnt' ? 28 : type === 'roof' ? 85 : 65;
-    const hp = Math.round(baseHp * (1 + stage * 0.08));
+    const baseHp = type === 'stone' ? 145 : type === 'tnt' ? 28 : type === 'roof' ? 90 : 68;
+    const hp = Math.round(baseHp * (1 + stage * 0.055));
     blocks.push({ x, y, w, h, vy: 0, hp, type });
   }
+
   function buildHonnoji(stage) {
     blocks = [];
-    const baseX = 430;
-    const pattern = (stage - 1) % 5;
+    const baseX = 415;
+    const pattern = (stage - 1) % 6;
 
     if (pattern === 0) {
-      const bays = Math.min(2 + Math.floor(stage / 5), 5);
-      const stories = Math.min(2 + Math.floor(stage / 6), 4);
-      const span = 54;
-      addBlock(baseX - 38, GROUND_Y - 52, 14, 52, 'stone', stage);
-      addBlock(baseX - 46, GROUND_Y - 66, 30, 14, 'roof', stage);
+      // 【様式1】縦長柱＋横長梁の伝統やぐら＋三重防衛壁（信長は最奥）
+      const bays = Math.min(2 + Math.floor(stage / 10), 5);
+      const stories = Math.min(2 + Math.floor(stage / 14), 4);
+      const span = 52;
+      addBlock(baseX - 36, GROUND_Y - 56, 14, 56, 'stone', stage);
+      addBlock(baseX - 44, GROUND_Y - 70, 30, 14, 'roof', stage);
 
       for (let s = 0; s < stories; s++) {
-        const yBot = GROUND_Y - s * 66;
+        const yBot = GROUND_Y - s * 64;
         for (let b = 0; b <= bays; b++) {
-          const isEdge = (b === 0 || b === bays);
-          addBlock(baseX + b * span, yBot - 52, 14, 52, isEdge && stage >= 3 ? 'stone' : 'wood', stage);
+          const isRearOrEdge = (b === 0 || b >= bays - 1);
+          addBlock(baseX + b * span, yBot - 50, 14, 50, isRearOrEdge && stage >= 3 ? 'stone' : 'wood', stage);
           if (b < bays && s < stories - 1 && (b + s + stage) % 2 === 0) {
-            addBlock(baseX + b * span + 18, yBot - 32, 32, 32, (b + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
+            addBlock(baseX + b * span + 18, yBot - 30, 30, 30, (b + stage) % 4 === 0 ? 'tnt' : 'wood', stage);
           }
         }
         for (let b = 0; b < bays; b++) {
-          addBlock(baseX + b * span - 2, yBot - 66, span + 18, 14, s === stories - 1 ? 'roof' : 'wood', stage);
+          addBlock(baseX + b * span - 2, yBot - 64, span + 18, 14, s === stories - 1 ? 'roof' : 'wood', stage);
         }
       }
-      nobunaga = { x: baseX + Math.floor(bays / 2) * span + 16, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+      // 信長は一番奥の区画に配置＋背後に石壁
+      addBlock(baseX + bays * span + 16, GROUND_Y - 50, 14, 50, 'stone', stage);
+      nobunaga = { x: baseX + (bays - 1) * span + 18, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+
     } else if (pattern === 1) {
-      const tiers = Math.min(3 + Math.floor(stage / 4), 7);
-      const unit = 34;
+      // 【様式2】階段ピラミッド要塞（信長は一番奥の石室）
+      const tiers = Math.min(3 + Math.floor(stage / 9), 7);
+      const unit = 32;
       const totalW = tiers * unit;
       for (let t = 0; t < tiers; t++) {
         const count = tiers - t;
         const rowX = baseX + (t * unit) / 2;
         const y = GROUND_Y - (t + 1) * unit;
         for (let c = 0; c < count; c++) {
-          if (t === 0 && c === Math.floor(count / 2)) continue;
+          if (t === 0 && c === count - 2 && count >= 3) continue; // 奥側に信長部屋
           const isWide = (c % 2 === 0 && c + 1 < count && t > 0);
           if (isWide) {
             addBlock(rowX + c * unit, y, unit * 2 - 2, unit - 2, (t + stage) % 3 === 0 ? 'stone' : 'wood', stage);
             c++;
           } else {
-            const tp = (t === 0 && (c === 0 || c === count - 1)) ? 'stone' : ((c + t + stage) % 5 === 0 ? 'tnt' : 'wood');
+            const tp = (t === 0 && (c === 0 || c === count - 1)) ? 'stone' : ((c + t + stage) % 6 === 0 ? 'tnt' : 'wood');
             addBlock(rowX + c * unit, y, unit - 2, unit - 2, tp, stage);
           }
         }
       }
       addBlock(baseX + totalW / 2 - 24, GROUND_Y - tiers * unit - 16, 48, 16, 'roof', stage);
-      nobunaga = { x: baseX + Math.floor(tiers / 2) * unit + 5, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+      const nCol = Math.max(1, tiers - 2);
+      nobunaga = { x: baseX + nCol * unit + 4, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+
     } else if (pattern === 2) {
-      const h1 = Math.min(2 + Math.floor(stage / 5), 4);
-      const h2 = Math.min(3 + Math.floor(stage / 5), 5);
+      // 【様式3】二棟並び（手前が囮の砦、奥の本丸最深部に信長）
+      const h1 = Math.min(2 + Math.floor(stage / 12), 4);
+      const h2 = Math.min(3 + Math.floor(stage / 11), 5);
       for (let s = 0; s < h1; s++) {
-        const y = GROUND_Y - s * 56;
-        addBlock(baseX, y - 42, 16, 42, 'stone', stage);
-        addBlock(baseX + 54, y - 42, 16, 42, 'wood', stage);
-        addBlock(baseX + 20, y - 30, 30, 30, s === 0 ? 'tnt' : 'wood', stage);
-        addBlock(baseX - 4, y - 56, 78, 14, s === h1 - 1 ? 'roof' : 'wood', stage);
+        const y = GROUND_Y - s * 54;
+        addBlock(baseX, y - 40, 16, 40, 'stone', stage);
+        addBlock(baseX + 52, y - 40, 16, 40, 'wood', stage);
+        addBlock(baseX + 19, y - 28, 30, 28, s === 0 ? 'tnt' : 'wood', stage);
+        addBlock(baseX - 4, y - 54, 76, 14, s === h1 - 1 ? 'roof' : 'wood', stage);
       }
-      const x2 = baseX + 115;
+      const x2 = baseX + 110;
       for (let s = 0; s < h2; s++) {
-        const y = GROUND_Y - s * 56;
-        addBlock(x2, y - 42, 18, 42, stage >= 8 ? 'stone' : 'wood', stage);
-        addBlock(x2 + 68, y - 42, 18, 42, 'stone', stage);
-        if (s > 0) addBlock(x2 + 24, y - 34, 36, 34, (s + stage) % 2 === 0 ? 'wood' : 'tnt', stage);
-        addBlock(x2 - 6, y - 56, 98, 14, s === h2 - 1 ? 'roof' : 'wood', stage);
+        const y = GROUND_Y - s * 54;
+        addBlock(x2, y - 40, 18, 40, 'stone', stage);
+        addBlock(x2 + 68, y - 40, 18, 40, 'stone', stage);
+        if (s > 0) addBlock(x2 + 24, y - 32, 36, 32, (s + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
+        addBlock(x2 - 6, y - 54, 98, 14, s === h2 - 1 ? 'roof' : 'wood', stage);
       }
-      nobunaga = { x: x2 + 32, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+      nobunaga = { x: x2 + 38, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+
     } else if (pattern === 3) {
-      const cols = Math.min(4 + Math.floor(stage / 5), 7);
-      const gap = 46;
+      // 【様式4】回廊ブリッジ型（奥の2階または最奥区画に信長）
+      const cols = Math.min(4 + Math.floor(stage / 12), 7);
+      const gap = 44;
       for (let c = 0; c < cols; c++) {
         const x = baseX + c * gap;
-        addBlock(x, GROUND_Y - 64, 14, 64, c % 2 === 0 ? 'stone' : 'wood', stage);
-        if (c < cols - 1 && c !== Math.floor(cols / 2)) {
-          addBlock(x + 16, GROUND_Y - 28, 28, 28, (c + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
+        addBlock(x, GROUND_Y - 62, 14, 62, c % 2 === 0 ? 'stone' : 'wood', stage);
+        if (c < cols - 2) {
+          addBlock(x + 16, GROUND_Y - 28, 26, 28, (c + stage) % 4 === 0 ? 'tnt' : 'wood', stage);
         }
       }
       const totalW = (cols - 1) * gap + 14;
-      addBlock(baseX - 6, GROUND_Y - 80, totalW + 12, 16, 'wood', stage);
+      addBlock(baseX - 6, GROUND_Y - 78, totalW + 12, 16, 'wood', stage);
       const topCols = cols - 1;
       for (let c = 0; c < topCols; c++) {
         const x = baseX + 20 + c * gap;
-        addBlock(x, GROUND_Y - 128, 14, 48, 'wood', stage);
-        if (c < topCols - 1) addBlock(x + 16, GROUND_Y - 110, 28, 30, 'wood', stage);
+        addBlock(x, GROUND_Y - 124, 14, 46, 'wood', stage);
+        if (c < topCols - 1) addBlock(x + 16, GROUND_Y - 108, 26, 30, 'wood', stage);
       }
-      addBlock(baseX + 10, GROUND_Y - 144, (topCols - 1) * gap + 34, 16, 'roof', stage);
-      nobunaga = { x: baseX + Math.floor(cols / 2) * gap + 16, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
-    } else {
-      const wCount = Math.min(4 + Math.floor(stage / 4), 8);
-      const bw = 34;
+      addBlock(baseX + 10, GROUND_Y - 140, (topCols - 1) * gap + 34, 16, 'roof', stage);
+      nobunaga = { x: baseX + (cols - 2) * gap + 16, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
+
+    } else if (pattern === 4) {
+      // 【様式5】重厚石垣土台＋高層天守（信長は2階奥の天守閣内部）
+      const wCount = Math.min(4 + Math.floor(stage / 10), 8);
+      const bw = 32;
       for (let i = 0; i < wCount; i++) {
         addBlock(baseX + i * bw, GROUND_Y - 32, bw - 2, 32, 'stone', stage);
       }
       const upperX = baseX + 16;
       const uCols = Math.max(3, wCount - 1);
       for (let i = 0; i < uCols; i++) {
-        addBlock(upperX + i * bw, GROUND_Y - 88, 14, 56, 'wood', stage);
-        if (i < uCols - 1 && i !== 1) {
-          addBlock(upperX + i * bw + 15, GROUND_Y - 64, 18, 32, (i + stage) % 2 === 0 ? 'tnt' : 'wood', stage);
+        addBlock(upperX + i * bw, GROUND_Y - 86, 14, 54, i === 0 || i === uCols - 1 ? 'stone' : 'wood', stage);
+        if (i < uCols - 2) {
+          addBlock(upperX + i * bw + 15, GROUND_Y - 62, 16, 30, (i + stage) % 3 === 0 ? 'tnt' : 'wood', stage);
         }
       }
-      addBlock(upperX - 6, GROUND_Y - 104, (uCols - 1) * bw + 26, 16, 'roof', stage);
-      nobunaga = { x: upperX + bw + 14, y: GROUND_Y - 62, w: 22, h: 30, vy: 0, alive: true };
+      addBlock(upperX - 6, GROUND_Y - 102, (uCols - 1) * bw + 26, 16, 'roof', stage);
+      nobunaga = { x: upperX + (uCols - 2) * bw + 14, y: GROUND_Y - 62, w: 22, h: 30, vy: 0, alive: true };
+
+    } else {
+      // 【様式6】三重の縦壁シェルター（手前に石壁が何枚も立ちはだかる難関）
+      const walls = Math.min(3 + Math.floor(stage / 12), 6);
+      for (let w = 0; w < walls; w++) {
+        const wx = baseX + w * 42;
+        const h = 55 + w * 14;
+        addBlock(wx, GROUND_Y - h, 16, h, w % 2 === 0 ? 'stone' : 'wood', stage);
+        if (w < walls - 1) {
+          addBlock(wx - 2, GROUND_Y - h - 14, 48, 14, 'wood', stage);
+          if (w === 1) addBlock(wx + 18, GROUND_Y - 26, 22, 26, 'tnt', stage);
+        }
+      }
+      const lastX = baseX + (walls - 1) * 42;
+      addBlock(lastX + 46, GROUND_Y - 80, 18, 80, 'stone', stage);
+      addBlock(lastX - 4, GROUND_Y - 94, 72, 14, 'roof', stage);
+      nobunaga = { x: lastX + 20, y: GROUND_Y - 30, w: 22, h: 30, vy: 0, alive: true };
     }
     initCount = blocks.length;
   }
-
   function startStage(stage) {
     currentStage = stage;
     stageClearedFlag = false;
     showScreen('game');
     document.getElementById('result-overlay').classList.remove('active');
-    ammo = 4 + Math.floor(stage / 3);
+    ammo = 4 + Math.floor(stage / 5);
     proj = null; sparks = []; dragging = false; shakeTime = 0;
+    if (selectedWeapon === 'gunpowder' && gpCooldown > 0) selectedWeapon = 'firecracker';
     buildHonnoji(stage);
-    updateGpUI();
+    renderWeaponBar();
     updateHUD();
     if (!running) { running = true; requestAnimationFrame(loop); }
   }
@@ -373,6 +535,7 @@
     document.getElementById('destroy-label').textContent = pct;
     return pct;
   }
+
   function getPos(e) {
     const rect = canvas.getBoundingClientRect();
     return {
@@ -415,7 +578,8 @@
       playSound('shoot');
       if (usedKey === 'gunpowder') {
         gpCooldown = 5;
-        updateGpUI();
+        selectedWeapon = 'firecracker';
+        renderWeaponBar();
       }
       updateHUD();
     }
@@ -437,11 +601,14 @@
     if (nobunaga && nobunaga.alive) {
       const nx = nobunaga.x + nobunaga.w * 0.5;
       const ny = nobunaga.y + nobunaga.h * 0.5;
-      if (Math.hypot(nx - x, ny - y) < blastR + 12) {
+      if (Math.hypot(nx - x, ny - y) < blastR + 10) {
         nobunaga.alive = false;
+        saveData.nobunagaKills++;
+        saveGame();
       }
     }
 
+    const beforeCount = blocks.length;
     const chains = [];
     for (let i = 0; i < blocks.length; i++) {
       const b = blocks[i];
@@ -457,6 +624,12 @@
       }
     }
     blocks = blocks.filter(b => b.hp > 0);
+    const brokenNow = beforeCount - blocks.length;
+    if (brokenNow > 0) {
+      saveData.broken += brokenNow;
+      saveGame();
+    }
+
     for (let i = 0; i < chains.length; i++) explode(chains[i].x, chains[i].y, 85, 125);
     checkState();
   }
@@ -470,14 +643,18 @@
       if (!stageClearedFlag) {
         stageClearedFlag = true;
         playSound('win');
+        if (!saveData.cleared.includes(currentStage)) {
+          saveData.cleared.push(currentStage);
+        }
         if (gpCooldown > 0) {
           gpCooldown--;
-          updateGpUI();
+          renderWeaponBar();
         }
+        saveGame();
       }
       document.getElementById(`node-${currentStage}`).classList.add('cleared');
       document.getElementById('result-title').textContent = nobunagaDefeated ? '織田信長 撃破！' : '本能寺 炎上！';
-      document.getElementById('result-desc').textContent = nobunagaDefeated ? `信長を討ち取った！（破壊率 ${pct}%）` : `破壊率 ${pct}% 達成！`;
+      document.getElementById('result-desc').textContent = nobunagaDefeated ? `最奥の信長を討ち取った！（破壊率 ${pct}%）` : `破壊率 ${pct}% 達成！`;
       document.getElementById('next-stage-btn').style.display = 'inline-block';
       overlay.classList.add('active');
     } else if (ammo <= 0 && !proj) {
@@ -556,7 +733,6 @@
       ctx.strokeRect(b.x, b.y, b.w, b.h);
     }
 
-    // 織田信長キャラの描画と落下判定
     if (nobunaga && nobunaga.alive) {
       let nSup = nobunaga.y + nobunaga.h >= GROUND_Y - 1;
       if (!nSup) {
@@ -573,7 +749,6 @@
         if (nobunaga.y + nobunaga.h > GROUND_Y) { nobunaga.y = GROUND_Y - nobunaga.h; nobunaga.vy = 0; }
       } else { nobunaga.vy = 0; }
 
-      // 着物（紫）・顔・ちょんまげ
       ctx.fillStyle = '#6a1b9a';
       ctx.fillRect(nobunaga.x + 2, nobunaga.y + 12, 18, 18);
       ctx.fillStyle = '#ffccbc';
@@ -632,3 +807,4 @@
 </script>
 </body>
 </html>
+
