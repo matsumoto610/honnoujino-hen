@@ -53,6 +53,15 @@
       display: flex; justify-content: space-between; align-items: center; font-size: 12px;
     }
     .list-item.done { border-left: 4px solid #7cff94; }
+    .audio-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 10px; font-size: 12px;
+    }
+    .audio-card {
+      background: #332119; border: 1px solid #7a4e26; border-radius: 6px; padding: 8px 10px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .audio-card.full { grid-column: 1 / -1; flex-direction: column; align-items: stretch; gap: 6px; }
+    .audio-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 
     #map-screen { background: #261d15; justify-content: flex-start; padding: 8px; }
     .map-header { width: 100%; display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; }
@@ -111,6 +120,7 @@
     <div class="home-menu">
       <button class="btn" id="to-map-btn">攻城マップ (全100幕)</button>
       <button class="btn btn-def" id="to-def-btn">明智防衛 (建築モード)</button>
+      <button class="btn btn-small" id="open-audio-btn">🎵 音設定</button>
       <button class="btn btn-small" id="open-quest-btn">クエスト</button>
       <button class="btn btn-small" id="open-medal-btn">勲章</button>
       <button class="btn btn-chest" id="open-chest-btn" style="display:none;">🎁 宝箱 (<span id="chest-count">0</span>)</button>
@@ -119,6 +129,32 @@
       制圧: <span id="home-cleared">0</span>/100幕 ｜ 防衛勝利: <span id="home-def-wins">0</span>回 ｜ 宝箱まであと<span id="next-chest-left">10</span>幕
     </div>
     <div id="chest-msg" style="margin-top:8px; color:#8cff8e; font-size:13px; min-height:18px;"></div>
+
+    <div id="audio-modal" class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center;">
+        <strong style="color:#ffae42;">🎵 和風BGM・音設定</strong>
+        <button class="btn btn-small" onclick="closeModals()">閉じる</button>
+      </div>
+      <div class="audio-grid">
+        <div class="audio-card"><span>和風BGM</span><button class="btn btn-small" id="toggle-bgm-btn">ON</button></div>
+        <div class="audio-card"><span>効果音 (SE)</span><button class="btn btn-small" id="toggle-se-btn">ON</button></div>
+        <div class="audio-card"><span>琴 (Koto)</span><button class="btn btn-small" id="toggle-koto-btn">ON</button></div>
+        <div class="audio-card"><span>尺八・和太鼓</span><button class="btn btn-small" id="toggle-perc-btn">ON</button></div>
+        <div class="audio-card full">
+          <div class="audio-row">
+            <span>基準音程 (ピッチ): <strong id="pitch-label">0 半音</strong></span>
+            <button class="btn btn-small" id="reset-pitch-btn">リセット</button>
+          </div>
+          <input type="range" id="pitch-slider" min="-12" max="12" step="1" value="0">
+        </div>
+        <div class="audio-card full">
+          <div class="audio-row">
+            <span>BGM音量: <strong id="vol-label">45%</strong></span>
+          </div>
+          <input type="range" id="vol-slider" min="0" max="100" step="1" value="45">
+        </div>
+      </div>
+    </div>
 
     <div id="quest-modal" class="modal">
       <div style="display:flex; justify-content:space-between; align-items:center;">
@@ -140,7 +176,10 @@
   <div id="map-screen" class="screen">
     <div class="map-header">
       <strong style="font-size:14px; color:#ffae42;">進軍マップ（全100幕・桃枠は10幕ごとの異変）</strong>
-      <button class="btn btn-small" id="back-home-btn">ホームへ</button>
+      <div style="display:flex; gap:6px;">
+        <button class="btn btn-small" id="map-audio-btn">🎵 音設定</button>
+        <button class="btn btn-small" id="back-home-btn">ホームへ</button>
+      </div>
     </div>
     <div id="map-scroll"><div id="map-track"></div></div>
   </div>
@@ -151,6 +190,7 @@
       <div class="hud-box" id="hud-text">第1幕</div>
       <div style="display:flex; gap:5px;">
         <button class="btn btn-small" id="action-btn" style="display:none;">出陣開始</button>
+        <button class="btn btn-small" id="game-audio-btn">🎵</button>
         <button class="btn btn-small" id="retry-btn">やり直し</button>
         <button class="btn btn-small" id="to-home-btn">ホーム</button>
       </div>
@@ -171,7 +211,7 @@
 
 <script>
 (() => {
-  const STORAGE_KEY = 'honnoji_full_v2';
+  const STORAGE_KEY = 'honnoji_full_v3';
   const TOTAL_STAGES = 100;
   const CLEAR_RATE = 70;
   const GROUND_Y = 415;
@@ -226,10 +266,11 @@
         defWins: Number(p.defWins) || 0,
         unlockedWeapons: Array.isArray(p.unlockedWeapons) ? p.unlockedWeapons : [],
         cooldowns: (p.cooldowns && typeof p.cooldowns === 'object') ? p.cooldowns : {},
-        medals: Array.isArray(p.medals) ? p.medals : []
+        medals: Array.isArray(p.medals) ? p.medals : [],
+        audio: Object.assign({ bgm: true, se: true, koto: true, perc: true, pitch: 0, volume: 0.45 }, p.audio || {})
       };
     } catch (_) {
-      return { cleared: [], broken: 0, chestsOpened: 0, nobunagaKills: 0, defWins: 0, unlockedWeapons: [], cooldowns: {}, medals: [] };
+      return { cleared: [], broken: 0, chestsOpened: 0, nobunagaKills: 0, defWins: 0, unlockedWeapons: [], cooldowns: {}, medals: [], audio: { bgm: true, se: true, koto: true, perc: true, pitch: 0, volume: 0.45 } };
     }
   }
   let saveData = loadSave();
@@ -238,11 +279,97 @@
   syncWeapons();
   function grantMedal(id) { if (!saveData.medals.includes(id)) { saveData.medals.push(id); saveGame(); return true; } return false; }
 
-  let audioCtx = null;
+  // 和風BGMエンジン（平調子・院旋法ベースの琴＋尺八ドローン＋和太鼓）
+  let audioCtx = null, bgmTimer = null, bgmStep = 0;
+  const IN_SCALE_SEMITONES = [0, 2, 5, 7, 9, 12, 14, 17, 19]; // D, E, G, A, B, D5, E5, G5, A5
+
+  function ensureAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    if (saveData.audio.bgm && !bgmTimer) startBgmLoop();
+  }
+
+  function playKotoNote(stepIdx, dur = 0.7) {
+    if (!audioCtx || !saveData.audio.bgm || !saveData.audio.koto) return;
+    const now = audioCtx.currentTime;
+    const semi = IN_SCALE_SEMITONES[stepIdx % IN_SCALE_SEMITONES.length] + saveData.audio.pitch;
+    const freq = 146.83 * Math.pow(2, semi / 12);
+    const osc = audioCtx.createOscillator();
+    const over = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const filter = audioCtx.createBiquadFilter();
+
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, now);
+    over.type = 'sine';
+    over.frequency.setValueAtTime(freq * 2, now);
+
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(freq * 5, now);
+    filter.frequency.exponentialRampToValueAtTime(freq * 1.3, now + dur);
+
+    const vol = Math.max(0.001, saveData.audio.volume * 0.22);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+
+    osc.connect(filter); over.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); over.start(now);
+    osc.stop(now + dur + 0.05); over.stop(now + dur + 0.05);
+  }
+
+  function playDroneAndTaiko(beat) {
+    if (!audioCtx || !saveData.audio.bgm || !saveData.audio.perc) return;
+    const now = audioCtx.currentTime;
+    const vol = Math.max(0.001, saveData.audio.volume);
+
+    if (beat % 8 === 0) {
+      const baseFreq = 73.42 * Math.pow(2, saveData.audio.pitch / 12);
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(baseFreq, now);
+      gain.gain.setValueAtTime(0.001, now);
+      gain.gain.linearRampToValueAtTime(vol * 0.14, now + 0.4);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 3.2);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 3.3);
+    }
+
+    if (beat % 4 === 0 || beat % 16 === 10) {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sine';
+      const pitchMul = Math.pow(2, saveData.audio.pitch / 24);
+      osc.frequency.setValueAtTime(118 * pitchMul, now);
+      osc.frequency.exponentialRampToValueAtTime(42 * pitchMul, now + 0.24);
+      gain.gain.setValueAtTime(vol * (beat % 8 === 0 ? 0.34 : 0.18), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.26);
+      osc.connect(gain); gain.connect(audioCtx.destination);
+      osc.start(now); osc.stop(now + 0.27);
+    }
+  }
+
+  function startBgmLoop() {
+    if (bgmTimer) return;
+    const pattern = [0, 2, 3, 5, 4, 3, 2, 0, 5, 7, 8, 7, 5, 4, 2, 3];
+    bgmTimer = setInterval(() => {
+      if (!audioCtx || !saveData.audio.bgm || audioCtx.state !== 'running') return;
+      const idx = pattern[bgmStep % pattern.length];
+      playKotoNote(idx, bgmStep % 4 === 0 ? 1.15 : 0.55);
+      playDroneAndTaiko(bgmStep);
+      bgmStep++;
+    }, 360);
+  }
+
+  function stopBgmLoop() {
+    if (bgmTimer) { clearInterval(bgmTimer); bgmTimer = null; }
+  }
+
   function playSound(type) {
+    if (!saveData.audio.se) return;
     try {
-      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-      if (audioCtx.state === 'suspended') audioCtx.resume();
+      ensureAudio();
       const now = audioCtx.currentTime;
       const osc = audioCtx.createOscillator();
       const gain = audioCtx.createGain();
@@ -263,6 +390,51 @@
     } catch (_) {}
   }
 
+  function syncAudioUI() {
+    const a = saveData.audio;
+    document.getElementById('toggle-bgm-btn').textContent = a.bgm ? 'ON' : 'OFF';
+    document.getElementById('toggle-se-btn').textContent = a.se ? 'ON' : 'OFF';
+    document.getElementById('toggle-koto-btn').textContent = a.koto ? 'ON' : 'OFF';
+    document.getElementById('toggle-perc-btn').textContent = a.perc ? 'ON' : 'OFF';
+    document.getElementById('pitch-slider').value = a.pitch;
+    document.getElementById('pitch-label').textContent = `${a.pitch > 0 ? '+' : ''}${a.pitch} 半音`;
+    const pct = Math.round(a.volume * 100);
+    document.getElementById('vol-slider').value = pct;
+    document.getElementById('vol-label').textContent = `${pct}%`;
+  }
+
+  function openAudioModal() {
+    ensureAudio();
+    closeModals();
+    syncAudioUI();
+    document.getElementById('audio-modal').classList.add('active');
+    if (!screens.home.classList.contains('active')) showScreen('home');
+  }
+
+  document.getElementById('open-audio-btn').onclick = openAudioModal;
+  document.getElementById('map-audio-btn').onclick = openAudioModal;
+  document.getElementById('game-audio-btn').onclick = openAudioModal;
+
+  document.getElementById('toggle-bgm-btn').onclick = () => {
+    saveData.audio.bgm = !saveData.audio.bgm;
+    if (saveData.audio.bgm) { ensureAudio(); startBgmLoop(); } else { stopBgmLoop(); }
+    saveGame(); syncAudioUI();
+  };
+  document.getElementById('toggle-se-btn').onclick = () => { saveData.audio.se = !saveData.audio.se; saveGame(); syncAudioUI(); };
+  document.getElementById('toggle-koto-btn').onclick = () => { saveData.audio.koto = !saveData.audio.koto; saveGame(); syncAudioUI(); };
+  document.getElementById('toggle-perc-btn').onclick = () => { saveData.audio.perc = !saveData.audio.perc; saveGame(); syncAudioUI(); };
+  document.getElementById('pitch-slider').oninput = (e) => {
+    saveData.audio.pitch = Number(e.target.value);
+    saveGame(); syncAudioUI();
+    ensureAudio(); playKotoNote(0, 0.35);
+  };
+  document.getElementById('reset-pitch-btn').onclick = () => { saveData.audio.pitch = 0; saveGame(); syncAudioUI(); };
+  document.getElementById('vol-slider').oninput = (e) => { saveData.audio.volume = Number(e.target.value) / 100; saveGame(); syncAudioUI(); };
+
+  window.addEventListener('pointerdown', () => {
+    if (saveData.audio.bgm) ensureAudio();
+  }, { once: false });
+
   const screens = {
     intro: document.getElementById('intro-screen'),
     home: document.getElementById('home-screen'),
@@ -280,8 +452,8 @@
   function closeModals() { document.querySelectorAll('.modal').forEach(m => m.classList.remove('active')); }
   window.closeModals = closeModals;
 
-  document.getElementById('to-map-btn').onclick = () => showScreen('map');
-  document.getElementById('to-def-btn').onclick = () => startDefenseMode();
+  document.getElementById('to-map-btn').onclick = () => { ensureAudio(); showScreen('map'); };
+  document.getElementById('to-def-btn').onclick = () => { ensureAudio(); startDefenseMode(); };
   document.getElementById('back-home-btn').onclick = () => showScreen('home');
   document.getElementById('to-home-btn').onclick = () => { running = false; showScreen('home'); };
   document.getElementById('result-home-btn').onclick = () => { running = false; showScreen('home'); };
@@ -343,7 +515,7 @@
     node.style.left = `${55 + (i - 1) * 82}px`;
     node.style.top = `${165 + Math.sin(i * 0.78) * 68}px`;
     node.innerHTML = `<strong>${i}</strong><small style="font-size:8px;color:#ffd280;">${i % 10 === 0 ? '異変' : '幕'}</small>`;
-    node.onclick = () => startAttackStage(i);
+    node.onclick = () => { ensureAudio(); startAttackStage(i); };
     mapTrack.appendChild(node);
   }
   function refreshMapUI() {
@@ -360,9 +532,9 @@
   let currentStage = 1;
   let currentAnomaly = null;
   let selectedWeapon = 'bomb';
-  let selectedBuildType = 'wood'; // 'nobunaga' | 'wood' | 'stone' | 'iron' | 'tnt' | 'erase'
-  let buildOrientation = 'h'; // 'h' (横) | 'v' (縦)
-  let buildDrag = null; // { x, y, w, h, valid, isErase }
+  let selectedBuildType = 'wood';
+  let buildOrientation = 'h';
+  let buildDrag = null;
 
   let defRule = null;
   let defInventory = { wood: 0, stone: 0, iron: 0, tnt: 0 };
@@ -592,28 +764,21 @@
     const sz = getBuildSize(type, orient);
     const snapX = Math.max(BUILD_MIN_X, Math.min(BUILD_MAX_X - sz.w, Math.round(rawX / 12) * 12));
 
-    // カーソルY位置より下の面（地面または既存ブロック/信長の上面）に積み上げる
     let supportY = GROUND_Y;
     for (const b of blocks) {
       const horizOverlap = snapX < b.x + b.w - 2 && snapX + sz.w > b.x + 2;
-      if (horizOverlap && b.y >= rawY - 12 && b.y < supportY) {
-        supportY = b.y;
-      }
+      if (horizOverlap && b.y >= rawY - 12 && b.y < supportY) supportY = b.y;
     }
     if (nobunaga && type !== 'nobunaga') {
       const horizOverlap = snapX < nobunaga.x + nobunaga.w - 2 && snapX + sz.w > nobunaga.x + 2;
-      if (horizOverlap && nobunaga.y >= rawY - 12 && nobunaga.y < supportY) {
-        supportY = nobunaga.y;
-      }
+      if (horizOverlap && nobunaga.y >= rawY - 12 && nobunaga.y < supportY) supportY = nobunaga.y;
     }
 
     const y = Math.max(BUILD_MIN_Y, supportY - sz.h);
     const rect = { x: snapX, y, w: sz.w, h: sz.h };
 
     let valid = true;
-    for (const b of blocks) {
-      if (rectsOverlap(rect, b)) { valid = false; break; }
-    }
+    for (const b of blocks) { if (rectsOverlap(rect, b)) { valid = false; break; } }
     if (valid && nobunaga && type !== 'nobunaga' && rectsOverlap(rect, nobunaga)) valid = false;
     if (valid && type === 'nobunaga' && defNobunagaPlaced) valid = false;
     if (valid && type !== 'nobunaga' && type !== 'erase' && defInventory[type] <= 0) valid = false;
@@ -667,6 +832,7 @@
   canvas.addEventListener('contextmenu', e => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (!screens.game.classList.contains('active') || ended) return;
+    ensureAudio();
     const pos = getPos(e);
 
     if (mode === 'defense' && defPhase === 'build') {
@@ -1017,7 +1183,6 @@
       ctx.fillText(`信長 ${Math.ceil(nobunaga.hp)}`, nobunaga.x - 6, nobunaga.y - 3);
     }
 
-    // 建築ドラッグゴースト表示
     if (mode === 'defense' && defPhase === 'build' && buildDrag) {
       ctx.save();
       ctx.globalAlpha = 0.65;
@@ -1069,6 +1234,8 @@
     ctx.restore();
     requestAnimationFrame(loop);
   }
+
+  syncAudioUI();
 })();
 </script>
 </body>
